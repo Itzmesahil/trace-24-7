@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trace 24×7 — Monitoring Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<style>
+/*
+ * Trace 24*7 — Monitoring Dashboard
+ * MIT License — Copyright (c) 2024 Sahil Shaikh
+ * itzmesahilshaikh@gmail.com
+ */
+:root {
+  --bg: #0a0d12; --bg2: #0f1318; --bg3: #161c24; --bg4: #1c2430;
+  --line: rgba(255,255,255,0.07); --line2: rgba(255,255,255,0.12);
+  --c1: #3b82f6; --c2: #8b5cf6; --c3: #f43f5e; --c4: #f59e0b; --c5: #10b981;
+  --text: #d4dde8; --text2: #7a8fa6; --text3: #3d5066;
+  --mono: 'JetBrains Mono', 'Courier New', monospace;
+  --sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --online: #10b981; --offline: #f43f5e;
+  --sidebar: 240px; --nav: 54px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{font-size:15px;scroll-behavior:smooth;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.5;overflow:hidden;height:100vh;display:flex;flex-direction:column;}
+
+/* ── Nav ─────────────────────────────────────── */
+#nav{height:var(--nav);background:rgba(10,13,18,.97);border-bottom:1px solid var(--line);
+  display:flex;align-items:center;padding:0 18px;gap:12px;flex-shrink:0;z-index:100;}
+.nav-logo{display:flex;align-items:center;gap:9px;}
+.nav-logo-icon{width:28px;height:28px;border-radius:7px;
+  background:linear-gradient(135deg,var(--c1),var(--c2));
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.nav-logo-icon svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.nav-logo-text{display:flex;flex-direction:column;line-height:1;}
+.nav-logo-name{font-weight:700;font-size:.88rem;letter-spacing:.01em;color:var(--text);}
+.nav-logo-sub{font-family:var(--mono);font-size:.5rem;color:var(--text3);letter-spacing:.12em;text-transform:uppercase;margin-top:1px;}
+.nav-spacer{flex:1;}
+#display-toggle{font-family:var(--mono);font-size:.63rem;padding:4px 10px;border-radius:4px;
+  border:1px solid var(--line2);background:transparent;color:var(--text2);cursor:pointer;transition:.2s;}
+#display-toggle:hover{border-color:var(--c1);color:var(--c1);}
+.nav-status{font-family:var(--mono);font-size:.6rem;display:flex;align-items:center;gap:5px;color:var(--text3);}
+.ws-dot{width:6px;height:6px;border-radius:50%;background:var(--offline);transition:background .3s;}
+.ws-dot.connected{background:var(--online);}
+#btn-add-device{font-family:var(--mono);font-size:.65rem;padding:5px 14px;border-radius:5px;
+  background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;border:none;cursor:pointer;font-weight:600;letter-spacing:.04em;transition:.2s;}
+#btn-add-device:hover{opacity:.85;transform:translateY(-1px);}
+
+/* ── Layout ──────────────────────────────────── */
+#layout{display:flex;flex:1;overflow:hidden;}
+
+/* ── Sidebar ──────────────────────────────────── */
+#sidebar{width:var(--sidebar);background:var(--bg2);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;overflow:hidden;flex-shrink:0;}
+.sidebar-search{padding:10px 10px 6px;}
+.sidebar-search input{width:100%;background:var(--bg3);border:1px solid var(--line);border-radius:6px;
+  padding:7px 10px 7px 32px;color:var(--text);font-family:var(--mono);font-size:.72rem;outline:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%233d5066' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:9px center;}
+.sidebar-search input:focus{border-color:var(--c1);}
+#device-list{flex:1;overflow-y:auto;padding:4px 6px 12px;}
+#device-list::-webkit-scrollbar{width:3px;}
+#device-list::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px;}
+.device-item{display:flex;align-items:center;gap:8px;padding:8px 8px;border-radius:7px;
+  cursor:pointer;transition:background .15s;margin-bottom:2px;position:relative;}
+.device-item:hover{background:var(--bg3);}
+.device-item.active{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.18);}
+.device-item.active .device-item-name{color:var(--c1);}
+.status-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;transition:background .3s;}
+.status-dot.online{background:var(--online);box-shadow:0 0 6px var(--online);}
+.status-dot.offline{background:var(--offline);}
+.device-item-info{flex:1;min-width:0;}
+.device-item-name{font-family:var(--mono);font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);}
+.device-item-meta{font-size:.58rem;color:var(--text3);font-family:var(--mono);margin-top:1px;}
+.pin-btn{opacity:0;font-size:.72rem;cursor:pointer;padding:2px 3px;color:var(--text3);background:none;border:none;transition:.15s;}
+.device-item:hover .pin-btn{opacity:1;}
+.pin-btn.pinned{opacity:1;color:var(--c4);}
+.section-label{font-family:var(--mono);font-size:.52rem;padding:8px 8px 3px;
+  color:var(--text3);letter-spacing:.12em;text-transform:uppercase;}
+
+/* ── Main panel ──────────────────────────────── */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+#fleet-view, #device-view{flex:1;overflow-y:auto;padding:22px;}
+#fleet-view::-webkit-scrollbar,#device-view::-webkit-scrollbar{width:3px;}
+#fleet-view::-webkit-scrollbar-thumb,#device-view::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px;}
+
+/* ── Fleet view ──────────────────────────────── */
+.fleet-header{display:flex;align-items:center;gap:10px;margin-bottom:18px;}
+.fleet-title{font-size:1.05rem;font-weight:600;}
+.fleet-count{font-family:var(--mono);font-size:.62rem;padding:3px 9px;border-radius:20px;
+  background:rgba(59,130,246,.1);color:var(--c1);border:1px solid rgba(59,130,246,.2);}
+.fleet-online-count{font-family:var(--mono);font-size:.62rem;padding:3px 9px;border-radius:20px;
+  background:rgba(16,185,129,.1);color:var(--c5);border:1px solid rgba(16,185,129,.2);}
+#fleet-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;}
+.fleet-card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:16px;
+  cursor:pointer;transition:.2s;position:relative;overflow:hidden;}
+.fleet-card::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--fc,var(--c1)),transparent);opacity:0;transition:.3s;}
+.fleet-card:hover{border-color:var(--line2);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.3);}
+.fleet-card:hover::after{opacity:1;}
+.fleet-card.online{--fc:var(--online);}
+.fleet-card.offline{--fc:var(--c3);}
+.fleet-card-header{display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+.fleet-card-name{font-weight:600;font-size:.9rem;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fleet-card-badge{font-family:var(--mono);font-size:.55rem;padding:2px 7px;border-radius:20px;font-weight:600;}
+.badge-online{background:rgba(16,185,129,.12);color:var(--c5);border:1px solid rgba(16,185,129,.25);}
+.badge-offline{background:rgba(244,63,94,.1);color:var(--c3);border:1px solid rgba(244,63,94,.2);}
+.badge-self{background:rgba(245,158,11,.1);color:var(--c4);border:1px solid rgba(245,158,11,.2);}
+.fleet-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
+.fleet-metric{background:var(--bg3);border-radius:7px;padding:8px 10px;}
+.fleet-metric-label{font-family:var(--mono);font-size:.52rem;color:var(--text3);margin-bottom:3px;text-transform:uppercase;letter-spacing:.08em;}
+.fleet-metric-val{font-family:var(--mono);font-size:.82rem;color:var(--text);font-weight:600;}
+.fleet-bar{height:3px;background:var(--bg4);border-radius:2px;margin-top:5px;overflow:hidden;}
+.fleet-bar-fill{height:100%;border-radius:2px;background:var(--c1);transition:width .5s;}
+.fleet-bar-fill.warn{background:var(--c4);}
+.fleet-bar-fill.crit{background:var(--c3);}
+.fleet-lastseen{font-family:var(--mono);font-size:.55rem;color:var(--text3);margin-top:4px;}
+
+/* ── Device view ──────────────────────────────── */
+.dv-header{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap;}
+.dv-back{font-family:var(--mono);font-size:.68rem;padding:5px 11px;border:1px solid var(--line);
+  border-radius:5px;background:none;color:var(--text2);cursor:pointer;transition:.15s;}
+.dv-back:hover{border-color:var(--c1);color:var(--c1);}
+.dv-name{font-size:1.2rem;font-weight:700;}
+.dv-sysinfo{font-family:var(--mono);font-size:.63rem;color:var(--text3);margin-top:2px;}
+.dv-actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;}
+.dv-btn{font-family:var(--mono);font-size:.63rem;padding:5px 11px;border-radius:5px;
+  border:1px solid var(--line);background:transparent;color:var(--text2);cursor:pointer;transition:.15s;}
+.dv-btn:hover{border-color:var(--line2);color:var(--text);}
+.dv-btn.danger:hover{border-color:var(--c3);color:var(--c3);}
+.timerange{display:flex;gap:4px;margin-bottom:18px;flex-wrap:wrap;}
+.tr-btn{font-family:var(--mono);font-size:.62rem;padding:4px 11px;border-radius:20px;
+  border:1px solid var(--line);background:transparent;color:var(--text3);cursor:pointer;transition:.15s;}
+.tr-btn.active{background:rgba(59,130,246,.1);border-color:var(--c1);color:var(--c1);}
+.metric-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:18px;}
+.metric-card{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:14px;transition:.2s;}
+.metric-card:hover{border-color:var(--line2);}
+.mc-label{font-family:var(--mono);font-size:.55rem;color:var(--text3);letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px;}
+.mc-pct{font-size:1.7rem;font-weight:700;font-family:var(--mono);line-height:1;}
+.mc-abs{font-family:var(--mono);font-size:.68rem;color:var(--text2);margin-top:3px;}
+.mc-bar{height:4px;background:var(--bg4);border-radius:2px;margin-top:10px;overflow:hidden;}
+.mc-bar-fill{height:100%;border-radius:2px;background:var(--c1);transition:width .6s;}
+.mc-bar-fill.warn{background:var(--c4);}
+.mc-bar-fill.crit{background:var(--c3);}
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;}
+.chart-box{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:16px;}
+.chart-title{font-family:var(--mono);font-size:.63rem;color:var(--text2);margin-bottom:12px;
+  letter-spacing:.1em;text-transform:uppercase;}
+.chart-wrap{height:140px;position:relative;}
+.disk-list{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px;}
+.disk-list-title{font-family:var(--mono);font-size:.63rem;color:var(--text2);text-transform:uppercase;letter-spacing:.1em;margin-bottom:12px;}
+.disk-item{display:grid;grid-template-columns:130px 1fr 120px;gap:10px;align-items:center;
+  padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.disk-item:last-child{border-bottom:none;}
+.disk-mount{font-family:var(--mono);font-size:.7rem;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.disk-bar{height:5px;background:var(--bg4);border-radius:3px;overflow:hidden;}
+.disk-bar-fill{height:100%;border-radius:3px;background:var(--c2);transition:width .6s;}
+.disk-bar-fill.warn{background:var(--c4);}
+.disk-bar-fill.crit{background:var(--c3);}
+.disk-stat{font-family:var(--mono);font-size:.65rem;color:var(--text);white-space:nowrap;text-align:right;}
+.gpu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:14px;}
+.gpu-card{background:var(--bg2);border:1px solid rgba(139,92,246,.15);border-radius:10px;padding:14px;}
+.gpu-title{font-family:var(--mono);font-size:.65rem;color:var(--c2);margin-bottom:10px;font-weight:600;}
+
+/* ── Modals ───────────────────────────────────── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:1000;display:flex;
+  align-items:center;justify-content:center;backdrop-filter:blur(6px);}
+.modal-overlay.hidden{display:none;}
+.modal{background:var(--bg2);border:1px solid var(--line2);border-radius:14px;padding:26px;
+  width:100%;max-width:480px;max-height:90vh;overflow-y:auto;box-shadow:0 24px 80px rgba(0,0,0,.6);}
+.modal h2{font-size:1rem;font-weight:700;margin-bottom:18px;display:flex;align-items:center;gap:8px;}
+.form-group{margin-bottom:14px;}
+.form-group label{display:block;font-family:var(--mono);font-size:.62rem;color:var(--text3);
+  margin-bottom:5px;letter-spacing:.1em;text-transform:uppercase;}
+.form-group input,.form-group select{width:100%;background:var(--bg3);border:1px solid var(--line2);
+  border-radius:7px;padding:9px 11px;color:var(--text);font-family:var(--mono);font-size:.8rem;outline:none;transition:.15s;}
+.form-group input:focus,.form-group select:focus{border-color:var(--c1);box-shadow:0 0 0 3px rgba(59,130,246,.1);}
+.form-check{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.72rem;color:var(--text2);cursor:pointer;}
+.form-check input[type=checkbox]{width:15px;height:15px;cursor:pointer;accent-color:var(--c1);}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;}
+.btn-primary{font-family:var(--mono);font-size:.72rem;padding:8px 18px;border-radius:6px;
+  background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;border:none;cursor:pointer;font-weight:700;transition:.2s;}
+.btn-primary:hover{opacity:.88;transform:translateY(-1px);}
+.btn-secondary{font-family:var(--mono);font-size:.72rem;padding:8px 16px;border-radius:6px;
+  border:1px solid var(--line2);background:transparent;color:var(--text2);cursor:pointer;transition:.15s;}
+.btn-secondary:hover{border-color:var(--text2);color:var(--text);}
+.token-box{background:var(--bg3);border:1px solid rgba(59,130,246,.4);border-radius:7px;
+  padding:12px 14px;font-family:var(--mono);font-size:.72rem;color:var(--c1);word-break:break-all;margin-top:10px;line-height:1.6;}
+.install-cmd{background:var(--bg3);border:1px solid var(--line);border-radius:7px;padding:11px 13px;
+  font-family:var(--mono);font-size:.63rem;color:var(--c5);word-break:break-all;margin-top:8px;cursor:pointer;
+  transition:.15s;line-height:1.6;}
+.install-cmd:hover{border-color:var(--c1);}
+.token-warning{font-size:.72rem;color:var(--c4);margin-top:8px;display:flex;align-items:center;gap:5px;}
+.tag{display:inline-block;font-family:var(--mono);font-size:.55rem;padding:2px 8px;border-radius:20px;
+  background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text3);margin:2px;}
+.empty-state{text-align:center;padding:80px 20px;color:var(--text3);}
+.empty-icon{font-size:3rem;margin-bottom:14px;opacity:.5;}
+.empty-msg{font-size:.9rem;margin-bottom:20px;color:var(--text2);}
+
+/* ── Toast ────────────────────────────────────── */
+#toast-container{position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px;}
+.toast{font-family:var(--mono);font-size:.72rem;padding:11px 16px;border-radius:8px;color:#fff;
+  animation:slideIn .25s ease;border-left:3px solid;box-shadow:0 4px 20px rgba(0,0,0,.4);max-width:320px;}
+.toast.success{background:#0f2318;border-color:var(--c5);}
+.toast.error{background:#2a0f16;border-color:var(--c3);}
+.toast.info{background:#0f1830;border-color:var(--c1);}
+@keyframes slideIn{from{transform:translateX(24px);opacity:0}to{transform:translateX(0);opacity:1}}
+
+/* ── Footer watermark ────────────────────────── */
+#footer{height:26px;border-top:1px solid var(--line);display:flex;align-items:center;
+  justify-content:flex-end;padding:0 16px;flex-shrink:0;}
+.footer-text{font-family:var(--mono);font-size:.52rem;color:var(--text3);}
+.footer-text a{color:var(--text3);text-decoration:none;}
+.footer-text a:hover{color:var(--text2);}
+
+@media(max-width:900px){
+  #sidebar{width:52px;}
+  .device-item-info,.pin-btn,.sidebar-search{display:none;}
+  .device-item{justify-content:center;padding:10px 0;}
+  .charts-grid{grid-template-columns:1fr;}
+  .disk-item{grid-template-columns:80px 1fr 80px;}
+}
+</style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav id="nav">
+  <div class="nav-logo">
+    <div class="nav-logo-icon">
+      <!-- Activity/trace icon -->
+      <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    </div>
+    <div class="nav-logo-text">
+      <span class="nav-logo-name">Trace 24×7</span>
+      <span class="nav-logo-sub">Monitoring Platform</span>
+    </div>
+  </div>
+  <div class="nav-spacer"></div>
+  <button id="display-toggle" title="Toggle % / Absolute values">% / Abs</button>
+  <div class="nav-status">
+    <div class="ws-dot" id="ws-dot"></div>
+    <span id="ws-label">Connecting…</span>
+  </div>
+  <button id="btn-add-device">+ Add Device</button>
+</nav>
+
+<!-- Layout -->
+<div id="layout">
+  <!-- Sidebar -->
+  <aside id="sidebar">
+    <div class="sidebar-search">
+      <input type="text" id="search-input" placeholder="Search devices…" autocomplete="off">
+    </div>
+    <div id="device-list"></div>
+  </aside>
+
+  <!-- Main -->
+  <main id="main">
+    <div id="fleet-view">
+      <div class="fleet-header">
+        <div class="fleet-title">Fleet Overview</div>
+        <div class="fleet-count" id="fleet-count">0 devices</div>
+        <div class="fleet-online-count" id="fleet-online">0 online</div>
+      </div>
+      <div id="fleet-grid">
+        <div class="empty-state">
+          <div class="empty-icon">📡</div>
+          <div class="empty-msg">No devices yet. Add your first device to start monitoring.</div>
+          <button class="btn-primary" onclick="showAddModal()">+ Add Device</button>
+        </div>
+      </div>
+    </div>
+    <div id="device-view" style="display:none;"></div>
+  </main>
+</div>
+
+<!-- Footer -->
+<footer id="footer">
+  <span class="footer-text">
+    Trace 24×7 &nbsp;·&nbsp; MIT License &nbsp;·&nbsp;
+    <a href="mailto:itzmesahilshaikh@gmail.com">Sahil Shaikh</a>
+  </span>
+</footer>
+
+<!-- Add / Edit Device Modal -->
+<div class="modal-overlay hidden" id="modal-device">
+  <div class="modal">
+    <h2>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      <span id="modal-title">Add Device</span>
+    </h2>
+    <div class="form-group">
+      <label>Device Name</label>
+      <input type="text" id="inp-name" placeholder="e.g. web-server-01" maxlength="64" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label>Push Interval (seconds)</label>
+      <input type="number" id="inp-interval" value="60" min="5" max="3600">
+    </div>
+    <div class="form-group">
+      <label>Tags (comma-separated)</label>
+      <input type="text" id="inp-tags" placeholder="production, web, us-east" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label class="form-check">
+        <input type="checkbox" id="inp-pinned">
+        Pin to top of device list
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('modal-device')">Cancel</button>
+      <button class="btn-primary" id="btn-save-device" onclick="saveDevice()">Create Device</button>
+    </div>
+  </div>
+</div>
+
+<!-- Token Display Modal -->
+<div class="modal-overlay hidden" id="modal-token">
+  <div class="modal">
+    <h2>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--c4)" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+      Device Created — Save Your Token
+    </h2>
+    <div class="token-warning">⚠ This token is shown ONCE and cannot be retrieved again.</div>
+    <div class="token-box" id="token-display"></div>
+    <div style="margin-top:14px;font-family:var(--mono);font-size:.62rem;color:var(--text3);">One-line install command (click to copy):</div>
+    <div class="install-cmd" id="install-cmd-display" onclick="copyInstallCmd()" title="Click to copy"></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="copyToken()">Copy Token</button>
+      <button class="btn-primary" onclick="closeModal('modal-token')">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirm Modal -->
+<div class="modal-overlay hidden" id="modal-delete">
+  <div class="modal">
+    <h2>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--c3)" stroke-width="2"><path d="M3 6h18M19 6l-1 14H6L5 6M10 11v6M14 11v6M9 6V4h6v2"/></svg>
+      Delete Device
+    </h2>
+    <p style="font-size:.85rem;color:var(--text2);margin-bottom:18px;line-height:1.6;">
+      Are you sure you want to delete <strong id="delete-device-name" style="color:var(--text)"></strong>?
+      All metric history will be permanently erased from the database.
+    </p>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('modal-delete')">Cancel</button>
+      <button class="btn-primary" style="background:var(--c3)" onclick="confirmDelete()">Delete Permanently</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<script>
+// ================================================================
+//  Trace 24*7 — Dashboard SPA
+//  MIT License — Copyright (c) 2024 Sahil Shaikh
+//  itzmesahilshaikh@gmail.com
+// ================================================================
+
+const state = {
+  devices: [],
+  activeDeviceId: null,
+  editingDeviceId: null,
+  deletingDeviceId: null,
+  displayMode: localStorage.getItem('trace247_display') || 'pct',
+  timeRange: '1h',
+  charts: {},
+  ws: null,
+  wsReconnectTimer: null,
+  searchFilter: '',
+};
+
+// ── Chart defaults ────────────────────────────────────────────
+const CHART_OPTS = {
+  animation: false, responsive: true, maintainAspectRatio: false,
+  interaction: { mode: 'index', intersect: false },
+  plugins: {
+    legend: { display: false },
+    tooltip: {
+      backgroundColor: '#1c2430', borderColor: 'rgba(255,255,255,.1)', borderWidth: 1,
+      titleFont: { family: 'monospace', size: 11 }, bodyFont: { family: 'monospace', size: 11 },
+      titleColor: '#7a8fa6', bodyColor: '#d4dde8',
+    }
+  },
+  scales: {
+    x: { display: false },
+    y: { grid: { color: 'rgba(255,255,255,.04)' },
+         ticks: { color: '#3d5066', font: { family: 'monospace', size: 9 } } }
+  }
+};
+
+function makeDataset(label, color, data = []) {
+  return { label, data, borderColor: color, backgroundColor: color + '15',
+    borderWidth: 1.5, fill: true, tension: 0.3, pointRadius: 0 };
+}
+
+// ── WebSocket ─────────────────────────────────────────────────
+function connectWS() {
+  const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+  state.ws = new WebSocket(`${protocol}://${location.host}`);
+  state.ws.onopen = () => {
+    setWsStatus(true);
+    clearTimeout(state.wsReconnectTimer);
+    state.ws.send(JSON.stringify({ type: 'subscribe_all' }));
+  };
+  state.ws.onmessage = e => { try { handleWsMsg(JSON.parse(e.data)); } catch(e){} };
+  state.ws.onclose = state.ws.onerror = () => {
+    setWsStatus(false);
+    state.wsReconnectTimer = setTimeout(connectWS, 3000);
+  };
+}
+
+function setWsStatus(ok) {
+  document.getElementById('ws-dot').className = 'ws-dot' + (ok ? ' connected' : '');
+  document.getElementById('ws-label').textContent = ok ? 'Live' : 'Reconnecting…';
+}
+
+function handleWsMsg(msg) {
+  switch (msg.type) {
+    case 'init':
+      msg.devices.forEach(d => {
+        const ex = state.devices.find(x => x.id === d.id);
+        if (ex) Object.assign(ex, d); else state.devices.push(d);
+      });
+      fetchDevices();
+      break;
+    case 'metric':
+      updateDeviceMetric(msg.device_id, msg.payload);
+      break;
+    case 'device_created':
+      if (!state.devices.find(d => d.id === msg.device.id)) state.devices.push(msg.device);
+      renderSidebar(); if (!state.activeDeviceId) renderFleet();
+      break;
+    case 'device_updated': {
+      const i = state.devices.findIndex(d => d.id === msg.device.id);
+      if (i >= 0) state.devices[i] = msg.device;
+      renderSidebar(); if (!state.activeDeviceId) renderFleet();
+      break;
+    }
+    case 'device_removed':
+      state.devices = state.devices.filter(d => d.id !== msg.device_id);
+      renderSidebar();
+      if (state.activeDeviceId === msg.device_id) showFleet();
+      else if (!state.activeDeviceId) renderFleet();
+      break;
+    case 'device_online':
+    case 'device_offline': {
+      const dev = state.devices.find(d => d.id === msg.device_id);
+      if (dev) dev.status = msg.type === 'device_online' ? 'online' : 'offline';
+      renderSidebar(); if (!state.activeDeviceId) renderFleet();
+      break;
+    }
+  }
+}
+
+function updateDeviceMetric(deviceId, payload) {
+  const dev = state.devices.find(d => d.id === deviceId);
+  if (dev) {
+    dev.status = 'online';
+    dev.last_seen_at = payload.ts || new Date().toISOString();
+    dev.latest_metric = payload;
+    if (payload.disk) dev.latest_disks = payload.disk;
+    if (payload.gpus) dev.latest_gpus  = payload.gpus;
+  }
+  if (!state.activeDeviceId) updateFleetCard(deviceId);
+  if (state.activeDeviceId === deviceId) { updateDeviceView(payload); appendChartData(deviceId, payload); }
+  updateSidebarItem(deviceId);
+}
+
+// ── API ───────────────────────────────────────────────────────
+async function api(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch('/api' + path, opts);
+  const json = await r.json();
+  if (!r.ok) throw new Error(json.error || `HTTP ${r.status}`);
+  return json;
+}
+
+async function fetchDevices() {
+  try {
+    state.devices = await api('GET', '/devices');
+    renderSidebar();
+    if (!state.activeDeviceId) renderFleet();
+    else {
+      const dev = state.devices.find(d => d.id === state.activeDeviceId);
+      if (dev) updateDeviceView(dev.latest_metric);
+    }
+  } catch(e) { toast('Failed to load devices: ' + e.message, 'error'); }
+}
+
+// ── Sidebar ───────────────────────────────────────────────────
+function renderSidebar() {
+  const list   = document.getElementById('device-list');
+  const filter = state.searchFilter.toLowerCase();
+  const devs   = state.devices.filter(d => !filter || d.name.toLowerCase().includes(filter));
+  const pinned   = devs.filter(d => d.pinned);
+  const unpinned = devs.filter(d => !d.pinned);
+  let html = '';
+  if (pinned.length)   { html += `<div class="section-label">★ Pinned</div>`; pinned.forEach(d => html += sidebarItem(d)); }
+  if (unpinned.length) { html += `<div class="section-label">All Devices</div>`; unpinned.forEach(d => html += sidebarItem(d)); }
+  if (!devs.length)    html = `<div style="padding:14px;font-size:.72rem;color:var(--text3);text-align:center;">No devices found</div>`;
+  list.innerHTML = html;
+}
+
+function sidebarItem(d) {
+  const active = d.id === state.activeDeviceId ? ' active' : '';
+  const m      = d.latest_metric;
+  const cpu    = m ? `CPU ${Math.round(m.cpu_pct || 0)}%` : 'No data';
+  return `<div class="device-item${active}" onclick="openDevice(${d.id})" id="si-${d.id}">
+    <div class="status-dot ${d.status||'offline'}"></div>
+    <div class="device-item-info">
+      <div class="device-item-name" title="${esc(d.name)}">${esc(d.name)}</div>
+      <div class="device-item-meta">${cpu}${d.is_self?' · SELF':''}</div>
+    </div>
+    <button class="pin-btn ${d.pinned?'pinned':''}" onclick="togglePin(event,${d.id})" title="${d.pinned?'Unpin':'Pin'}">★</button>
+  </div>`;
+}
+
+function updateSidebarItem(deviceId) {
+  const el  = document.getElementById('si-' + deviceId);
+  const dev = state.devices.find(d => d.id === deviceId);
+  if (!el || !dev) return;
+  const dot  = el.querySelector('.status-dot');
+  const meta = el.querySelector('.device-item-meta');
+  if (dot)  dot.className = 'status-dot ' + (dev.status || 'offline');
+  if (meta) meta.textContent = dev.latest_metric ? `CPU ${Math.round(dev.latest_metric.cpu_pct||0)}%${dev.is_self?' · SELF':''}` : 'No data';
+}
+
+// ── Fleet view ────────────────────────────────────────────────
+function renderFleet() {
+  const grid   = document.getElementById('fleet-grid');
+  const online = state.devices.filter(d => d.status === 'online').length;
+  document.getElementById('fleet-count').textContent = state.devices.length + ' device' + (state.devices.length !== 1 ? 's' : '');
+  document.getElementById('fleet-online').textContent = online + ' online';
+
+  if (!state.devices.length) {
+    grid.innerHTML = `<div class="empty-state">
+      <div class="empty-icon">📡</div>
+      <div class="empty-msg">No devices yet. Add your first device to start monitoring.</div>
+      <button class="btn-primary" onclick="showAddModal()">+ Add Device</button>
+    </div>`;
+    return;
+  }
+  grid.innerHTML = state.devices.map(fleetCard).join('');
+}
+
+function fleetCard(d) {
+  const m      = d.latest_metric || {};
+  const cpu    = m.cpu_pct ?? null;
+  const memPct = m.mem_pct ?? (m.mem_total_mb ? m.mem_used_mb / m.mem_total_mb * 100 : null);
+  const tags   = (d.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+  const fmtVal = (pct, used, total) => {
+    if (pct === null) return '—';
+    if (state.displayMode === 'abs' && used != null && total != null) return `${fmtMB(used)} / ${fmtMB(total)}`;
+    return pct.toFixed(1) + '%';
+  };
+  return `<div class="fleet-card ${d.status||'offline'}" onclick="openDevice(${d.id})">
+    <div class="fleet-card-header">
+      <div class="fleet-card-name" title="${esc(d.name)}">${esc(d.name)}</div>
+      ${d.is_self ? `<span class="fleet-card-badge badge-self">SELF</span>` : ''}
+      <span class="fleet-card-badge ${d.status==='online'?'badge-online':'badge-offline'}">${d.status||'offline'}</span>
+    </div>
+    <div class="fleet-metrics">
+      <div class="fleet-metric">
+        <div class="fleet-metric-label">CPU</div>
+        <div class="fleet-metric-val">${cpu !== null ? cpu.toFixed(1)+'%' : '—'}</div>
+        <div class="fleet-bar"><div class="fleet-bar-fill ${barClass(cpu)}" style="width:${cpu??0}%"></div></div>
+      </div>
+      <div class="fleet-metric">
+        <div class="fleet-metric-label">RAM</div>
+        <div class="fleet-metric-val">${fmtVal(memPct, m.mem_used_mb, m.mem_total_mb)}</div>
+        <div class="fleet-bar"><div class="fleet-bar-fill ${barClass(memPct)}" style="width:${memPct??0}%"></div></div>
+      </div>
+    </div>
+    <div class="fleet-lastseen">${tags} Last seen: ${relTime(d.last_seen_at)}</div>
+  </div>`;
+}
+
+function updateFleetCard(deviceId) { renderFleet(); }
+
+// ── Device detail view ────────────────────────────────────────
+function openDevice(id) {
+  state.activeDeviceId = id;
+  document.getElementById('fleet-view').style.display = 'none';
+  document.getElementById('device-view').style.display = '';
+  if (state.ws?.readyState === 1) state.ws.send(JSON.stringify({ type: 'subscribe', device_id: id }));
+  renderDeviceView();
+  fetchHistory();
+  renderSidebar();
+}
+
+function showFleet() {
+  state.activeDeviceId = null;
+  document.getElementById('fleet-view').style.display = '';
+  document.getElementById('device-view').style.display = 'none';
+  renderFleet(); renderSidebar();
+}
+
+function renderDeviceView() {
+  const id  = state.activeDeviceId;
+  const dev = state.devices.find(d => d.id === id);
+  if (!dev) { showFleet(); return; }
+  const si = dev.sysinfo || {};
+  const sysTxt = [si.os, si.cpu_model, si.cpu_cores ? si.cpu_cores+' cores' : null,
+    si.mem_total_mb ? fmtMB(si.mem_total_mb)+' RAM' : null].filter(Boolean).join(' · ');
+
+  document.getElementById('device-view').innerHTML = `
+    <div class="dv-header">
+      <button class="dv-back" onclick="showFleet()">← Fleet</button>
+      <div>
+        <div class="dv-name">${esc(dev.name)} ${dev.is_self ? '<span class="fleet-card-badge badge-self">SELF</span>' : ''}</div>
+        <div class="dv-sysinfo">${esc(sysTxt) || 'No system info yet'}</div>
+      </div>
+      <div class="dv-actions">
+        ${!dev.is_self ? `<button class="dv-btn" onclick="showEditModal(${id})">✏ Edit</button>` : ''}
+        ${!dev.is_self ? `<button class="dv-btn" onclick="rotateToken(${id})">🔑 Rotate Token</button>` : ''}
+        ${!dev.is_self ? `<button class="dv-btn danger" onclick="showDeleteModal(${id})">🗑 Delete</button>` : ''}
+      </div>
+    </div>
+    <div class="timerange">
+      ${['15m','1h','6h','24h','7d'].map(r => `<button class="tr-btn${state.timeRange===r?' active':''}" onclick="setTimeRange('${r}')">${r}</button>`).join('')}
+    </div>
+    <div class="metric-cards" id="metric-cards"></div>
+    <div class="charts-grid">
+      <div class="chart-box"><div class="chart-title">CPU Usage</div><div class="chart-wrap"><canvas id="chart-cpu"></canvas></div></div>
+      <div class="chart-box"><div class="chart-title">Memory Usage</div><div class="chart-wrap"><canvas id="chart-mem"></canvas></div></div>
+      <div class="chart-box"><div class="chart-title">Network (MB/s)</div><div class="chart-wrap"><canvas id="chart-net"></canvas></div></div>
+      <div class="chart-box"><div class="chart-title">Primary Disk</div><div class="chart-wrap"><canvas id="chart-disk"></canvas></div></div>
+    </div>
+    <div class="disk-list" id="disk-list"><div class="disk-list-title">Disk Mounts</div></div>
+    <div class="gpu-grid" id="gpu-grid"></div>`;
+
+  initCharts();
+  updateDeviceView(dev.latest_metric);
+  renderDiskList(dev.latest_disks);
+  renderGpuGrid(dev.latest_gpus);
+}
+
+function initCharts() {
+  ['cpu','mem','net','disk'].forEach(id => {
+    const canvas = document.getElementById('chart-' + id);
+    if (!canvas) return;
+    if (state.charts[id]) state.charts[id].destroy();
+    const datasets = id === 'net'
+      ? [makeDataset('RX MB/s','#3b82f6'), makeDataset('TX MB/s','#8b5cf6')]
+      : [makeDataset(id, id==='mem'?'#8b5cf6': id==='disk'?'#f59e0b':'#3b82f6')];
+    state.charts[id] = new Chart(canvas, {
+      type: 'line', data: { labels: [], datasets },
+      options: { ...CHART_OPTS, scales: { ...CHART_OPTS.scales, y: { ...CHART_OPTS.scales.y, min: 0, max: id==='cpu'?100:undefined } } }
+    });
+  });
+}
+
+function updateDeviceView(m) {
+  if (!m) return;
+  const memPct = m.mem_pct ?? (m.mem_total_mb ? m.mem_used_mb / m.mem_total_mb * 100 : null);
+  const cards  = document.getElementById('metric-cards');
+  if (!cards) return;
+  const abs = state.displayMode === 'abs';
+  const fmtCard = (label, pct, used, total) => `
+    <div class="metric-card">
+      <div class="mc-label">${label}</div>
+      <div class="mc-pct" style="color:${barColor(pct)}">${pct != null ? pct.toFixed(1)+'%' : '—'}</div>
+      ${abs && used != null && total != null ? `<div class="mc-abs">${fmtMB(used)} / ${fmtMB(total)}</div>` : ''}
+      <div class="mc-bar"><div class="mc-bar-fill ${barClass(pct)}" style="width:${pct??0}%"></div></div>
+    </div>`;
+  const rx = m.net?.rx_mb ?? 0, tx = m.net?.tx_mb ?? 0;
+  cards.innerHTML =
+    fmtCard('CPU', m.cpu_pct, null, null) +
+    fmtCard('RAM', memPct, m.mem_used_mb, m.mem_total_mb) +
+    `<div class="metric-card">
+       <div class="mc-label">Network</div>
+       <div class="mc-pct" style="font-size:1rem;color:var(--c1)">↓ ${rx.toFixed(2)} <span style="font-size:.65rem">MB/s</span></div>
+       <div class="mc-abs">↑ ${tx.toFixed(2)} MB/s TX</div>
+     </div>` +
+    `<div class="metric-card">
+       <div class="mc-label">Uptime</div>
+       <div class="mc-pct" style="font-size:1rem;color:var(--c5)">${fmtUptime(m.uptime_s)}</div>
+     </div>`;
+  if (m.disk) renderDiskList(m.disk);
+  if (m.gpus) renderGpuGrid(m.gpus);
+}
+
+function appendChartData(deviceId, p) {
+  if (deviceId !== state.activeDeviceId) return;
+  const label  = new Date(p.ts || Date.now()).toLocaleTimeString();
+  const memPct = p.mem_pct ?? (p.mem_total_mb ? p.mem_used_mb/p.mem_total_mb*100 : 0);
+  const disk0  = (p.disk||[])[0];
+  const map    = { cpu:[[p.cpu_pct??0]], mem:[[memPct]], net:[[p.net?.rx_mb??0, p.net?.tx_mb??0]], disk:[[disk0?.pct??0]] };
+  for (const [id, series] of Object.entries(map)) {
+    const c = state.charts[id]; if (!c) continue;
+    c.data.labels.push(label);
+    if (c.data.labels.length > 120) c.data.labels.shift();
+    series[0].forEach((v, i) => {
+      if (!c.data.datasets[i]) return;
+      c.data.datasets[i].data.push(v);
+      if (c.data.datasets[i].data.length > 120) c.data.datasets[i].data.shift();
+    });
+    c.update('none');
+  }
+}
+
+function renderDiskList(disks) {
+  const el = document.getElementById('disk-list');
+  if (!el || !disks?.length) { if(el) el.innerHTML = '<div class="disk-list-title">Disk Mounts</div><div style="font-family:monospace;font-size:.7rem;color:var(--text3);padding:8px 0">No disk data</div>'; return; }
+  el.innerHTML = '<div class="disk-list-title">Disk Mounts</div>' +
+    disks.map(d => `<div class="disk-item">
+      <div class="disk-mount" title="${esc(d.mount||d.mount_point)}">${esc(d.mount||d.mount_point)}</div>
+      <div class="disk-bar"><div class="disk-bar-fill ${barClass(d.pct)}" style="width:${d.pct}%"></div></div>
+      <div class="disk-stat">${d.used_gb?.toFixed(1)} / ${d.total_gb?.toFixed(1)} GB &nbsp; ${d.pct?.toFixed(1)}%</div>
+    </div>`).join('');
+}
+
+function renderGpuGrid(gpus) {
+  const el = document.getElementById('gpu-grid');
+  if (!el || !gpus?.length) { if(el) el.innerHTML=''; return; }
+  el.innerHTML = gpus.map(g => `
+    <div class="gpu-card">
+      <div class="gpu-title">GPU ${g.index}${g.name?' — '+esc(g.name):''}</div>
+      <div class="fleet-metrics" style="grid-template-columns:1fr 1fr;gap:6px">
+        <div class="fleet-metric"><div class="fleet-metric-label">Util</div><div class="fleet-metric-val">${(g.util_pct??0).toFixed(1)}%</div></div>
+        <div class="fleet-metric"><div class="fleet-metric-label">VRAM</div><div class="fleet-metric-val">${fmtMB(g.mem_used_mb)} / ${fmtMB(g.mem_total_mb)}</div></div>
+        ${g.temp_c!=null?`<div class="fleet-metric"><div class="fleet-metric-label">Temp</div><div class="fleet-metric-val">${g.temp_c}°C</div></div>`:''}
+        ${g.power_w!=null?`<div class="fleet-metric"><div class="fleet-metric-label">Power</div><div class="fleet-metric-val">${g.power_w}W</div></div>`:''}
+      </div>
+    </div>`).join('');
+}
+
+async function fetchHistory() {
+  const id = state.activeDeviceId; if (!id) return;
+  const { from, res } = timeRangeParams();
+  try {
+    const data    = await api('GET', `/devices/${id}/metrics?from=${from}&resolution=${res}`);
+    const metrics = data.metrics || [];
+    for (const [cid, c] of Object.entries(state.charts)) {
+      if (!c) continue;
+      c.data.labels = metrics.map(m => (m.bucket||'').slice(11,16));
+      c.data.datasets[0].data = metrics.map(m =>
+        cid==='cpu' ? m.cpu_pct : cid==='mem' ? m.mem_pct : cid==='net' ? m.net_rx_mb : null
+      );
+      if (cid==='net' && c.data.datasets[1]) c.data.datasets[1].data = metrics.map(m => m.net_tx_mb);
+      c.update('none');
+    }
+  } catch(e) {}
+}
+
+function setTimeRange(r) { state.timeRange = r; renderDeviceView(); fetchHistory(); }
+
+function timeRangeParams() {
+  const map = {'15m':[15*60000,'10s'],'1h':[3600000,'1m'],'6h':[21600000,'5m'],'24h':[86400000,'15m'],'7d':[7*86400000,'1h']};
+  const [ms, res] = map[state.timeRange] || [3600000,'1m'];
+  return { from: new Date(Date.now()-ms).toISOString(), res };
+}
+
+// ── Modals ────────────────────────────────────────────────────
+function showAddModal() {
+  state.editingDeviceId = null;
+  document.getElementById('modal-title').textContent = 'Add Device';
+  document.getElementById('btn-save-device').textContent = 'Create Device';
+  document.getElementById('inp-name').value = '';
+  document.getElementById('inp-interval').value = '60';
+  document.getElementById('inp-tags').value = '';
+  document.getElementById('inp-pinned').checked = false;
+  openModal('modal-device');
+}
+
+function showEditModal(id) {
+  const dev = state.devices.find(d => d.id === id); if (!dev) return;
+  state.editingDeviceId = id;
+  document.getElementById('modal-title').textContent = 'Edit Device';
+  document.getElementById('btn-save-device').textContent = 'Save Changes';
+  document.getElementById('inp-name').value = dev.name;
+  document.getElementById('inp-interval').value = dev.push_interval_s;
+  document.getElementById('inp-tags').value = (dev.tags||[]).join(', ');
+  document.getElementById('inp-pinned').checked = !!dev.pinned;
+  openModal('modal-device');
+}
+
+async function saveDevice() {
+  const name     = document.getElementById('inp-name').value.trim();
+  const interval = parseInt(document.getElementById('inp-interval').value);
+  const tags     = document.getElementById('inp-tags').value.split(',').map(t=>t.trim()).filter(Boolean);
+  const pinned   = document.getElementById('inp-pinned').checked;
+  if (!name)                                return toast('Device name is required', 'error');
+  if (isNaN(interval)||interval<5||interval>3600) return toast('Interval must be 5–3600', 'error');
+  try {
+    if (state.editingDeviceId) {
+      await api('PUT', `/devices/${state.editingDeviceId}`, { name, push_interval_s: interval, tags, pinned });
+      toast('Device updated', 'success');
+      closeModal('modal-device');
+      await fetchDevices();
+    } else {
+      const result = await api('POST', '/devices', { name, push_interval_s: interval, tags });
+      closeModal('modal-device');
+      document.getElementById('token-display').textContent = result.api_token;
+      document.getElementById('install-cmd-display').textContent = result.install_cmd;
+      openModal('modal-token');
+      await fetchDevices();
+    }
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+function showDeleteModal(id) {
+  const dev = state.devices.find(d => d.id === id); if (!dev) return;
+  state.deletingDeviceId = id;
+  document.getElementById('delete-device-name').textContent = dev.name;
+  openModal('modal-delete');
+}
+
+async function confirmDelete() {
+  if (!state.deletingDeviceId) return;
+  try {
+    await api('DELETE', '/devices/' + state.deletingDeviceId);
+    toast('Device deleted', 'success');
+    closeModal('modal-delete');
+    showFleet();
+    await fetchDevices();
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+async function rotateToken(id) {
+  if (!confirm('Rotate the token? The agent will disconnect until updated with the new token.')) return;
+  try {
+    const r = await api('POST', `/devices/${id}/rotate-token`);
+    document.getElementById('token-display').textContent = r.api_token;
+    document.getElementById('install-cmd-display').textContent = r.install_cmd;
+    openModal('modal-token');
+    toast('Token rotated', 'success');
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+async function togglePin(e, id) {
+  e.stopPropagation();
+  const dev = state.devices.find(d => d.id === id); if (!dev) return;
+  try { await api('PUT', `/devices/${id}`, { pinned: !dev.pinned }); await fetchDevices(); }
+  catch(e) { toast(e.message, 'error'); }
+}
+
+function openModal(id)  { document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+// ── Display toggle ────────────────────────────────────────────
+document.getElementById('display-toggle').addEventListener('click', () => {
+  state.displayMode = state.displayMode === 'pct' ? 'abs' : 'pct';
+  localStorage.setItem('trace247_display', state.displayMode);
+  document.getElementById('display-toggle').textContent = state.displayMode === 'pct' ? '% / Abs' : 'Abs / %';
+  if (state.activeDeviceId) {
+    const dev = state.devices.find(d => d.id === state.activeDeviceId);
+    if (dev) updateDeviceView(dev.latest_metric);
+  } else renderFleet();
+});
+
+// ── Search ────────────────────────────────────────────────────
+document.getElementById('search-input').addEventListener('input', e => {
+  state.searchFilter = e.target.value; renderSidebar();
+});
+
+// ── Keyboard shortcuts ────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') { showFleet(); return; }
+  const ids = state.devices.map(d => d.id);
+  const cur = ids.indexOf(state.activeDeviceId);
+  if (e.key === 'j' && ids.length) openDevice(ids[(cur + 1) % ids.length]);
+  if (e.key === 'k' && ids.length) openDevice(ids[(cur - 1 + ids.length) % ids.length]);
+});
+
+// ── Clipboard ─────────────────────────────────────────────────
+function copyToken()      { navigator.clipboard.writeText(document.getElementById('token-display').textContent).then(()=>toast('Token copied!','success')); }
+function copyInstallCmd() { navigator.clipboard.writeText(document.getElementById('install-cmd-display').textContent).then(()=>toast('Install command copied!','success')); }
+
+// ── Click-outside to close modal ─────────────────────────────
+document.querySelectorAll('.modal-overlay').forEach(el =>
+  el.addEventListener('click', e => { if (e.target === el) el.classList.add('hidden'); })
+);
+
+// ── Toast ─────────────────────────────────────────────────────
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+// ── Formatters ────────────────────────────────────────────────
+function fmtMB(mb) {
+  if (mb == null) return '—';
+  return mb >= 1024 ? (mb/1024).toFixed(2)+' GB' : mb+' MB';
+}
+function fmtUptime(s) {
+  if (!s) return '—';
+  const d=Math.floor(s/86400), h=Math.floor((s%86400)/3600), m=Math.floor((s%3600)/60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+function relTime(iso) {
+  if (!iso) return 'never';
+  const diff = Date.now() - new Date(iso).getTime();
+  if (diff < 60000)   return Math.floor(diff/1000) + 's ago';
+  if (diff < 3600000) return Math.floor(diff/60000) + 'm ago';
+  return Math.floor(diff/3600000) + 'h ago';
+}
+function barClass(pct) { return pct >= 90 ? 'crit' : pct >= 70 ? 'warn' : ''; }
+function barColor(pct) {
+  if (pct == null) return 'var(--text)';
+  return pct >= 90 ? 'var(--c3)' : pct >= 70 ? 'var(--c4)' : 'var(--c1)';
+}
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Wire up ───────────────────────────────────────────────────
+document.getElementById('btn-add-device').addEventListener('click', showAddModal);
+
+// ── Boot ──────────────────────────────────────────────────────
+connectWS();
+fetchDevices();
+setInterval(fetchDevices, 30000);
+</script>
+</body>
+</html>
